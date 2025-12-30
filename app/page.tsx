@@ -107,117 +107,165 @@ export default function AttendancePage() {
   if (loading) return <p style={{ padding: '40px', textAlign: 'center' }}>Updating records...</p>
 
   // 4. THE UI (RETURN BLOCK)
+  // 4. THE UI (RETURN BLOCK) - FULLY MOBILE OPTIMIZED
   return (
-    <div style={{ padding: '40px 20px', fontFamily: '"Inter", sans-serif', color: '#1e293b', backgroundColor: '#f1f5f9', minHeight: '100vh' }}>
-      <div style={{ maxWidth: '700px', margin: '0 auto', backgroundColor: 'white', padding: '40px', borderRadius: '16px', boxShadow: '0 10px 25px rgba(0,0,0,0.05)' }}>
+    <div style={{ 
+      padding: '20px 10px', // Reduced padding for mobile edges
+      fontFamily: '"Inter", sans-serif', 
+      color: '#1e293b', 
+      backgroundColor: '#f1f5f9', 
+      minHeight: '100vh' 
+    }}>
+      <div style={{ 
+        maxWidth: '700px', 
+        margin: '0 auto', 
+        backgroundColor: 'white', 
+        padding: '20px', // Smaller padding inside the card for mobile
+        borderRadius: '16px', 
+        boxShadow: '0 10px 25px rgba(0,0,0,0.05)' 
+      }}>
         
         {/* BRANDING HEADER */}
-        <div style={{ display: 'flex', justifyContent: 'center', marginBottom: '30px' }}>
+        <div style={{ display: 'flex', justifyContent: 'center', marginBottom: '20px' }}>
           <img 
             src="/Rectangular Logo.png" 
             alt="Shree Tutorials" 
-            style={{ maxWidth: '280px', height: 'auto' }} 
+            style={{ width: '100%', maxWidth: '250px', height: 'auto' }} 
           />
         </div>
 
         {/* CONTROL PANEL */}
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '15px', marginBottom: '40px' }}>
-          {/* SETTINGS & ADD STUDENT - MOBILE FRIENDLY */}
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '15px' }}>
-            {/* Class Dropdown */}
-            <div style={{ padding: '12px 15px', backgroundColor: '#f8fafc', borderRadius: '12px', border: '1px solid #e2e8f0', display: 'flex', alignItems: 'center', gap: '10px' }}>
-              <label style={{ fontWeight: 'bold', fontSize: '14px', whiteSpace: 'nowrap' }}>Class:</label>
-              <select 
-                value={className} 
-                onChange={(e) => setClassName(e.target.value)}
-                style={{ flex: 1, padding: '8px', borderRadius: '8px', border: '1px solid #cbd5e1', backgroundColor: 'white', color: 'black', fontSize: '14px' }}
-              >
-                <option value="9th Standard">9th Standard</option>
-                <option value="10th Standard">10th Standard</option>
-                <option value="11th Standard">11th Standard</option>
-                <option value="12th Standard">12th Standard</option>
-              </select>
-            </div>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '12px', marginBottom: '30px' }}>
+          {/* Class Dropdown */}
+          <div style={{ padding: '10px', backgroundColor: '#f8fafc', borderRadius: '12px', border: '1px solid #e2e8f0', display: 'flex', alignItems: 'center', gap: '8px' }}>
+            <label style={{ fontWeight: 'bold', fontSize: '14px' }}>Class:</label>
+            <select 
+              value={className} 
+              onChange={(e) => setClassName(e.target.value)}
+              style={{ flex: 1, padding: '10px', borderRadius: '8px', border: '1px solid #cbd5e1', backgroundColor: 'white', fontSize: '16px' }} // 16px prevents iOS zoom on focus
+            >
+              <option value="9th Standard">9th Standard</option>
+              <option value="10th Standard">10th Standard</option>
+              <option value="11th Standard">11th Standard</option>
+              <option value="12th Standard">12th Standard</option>
+            </select>
+          </div>
 
-            {/* Add Student Input & Button */}
-            <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap', padding: '15px', backgroundColor: '#f1f5f9', borderRadius: '12px' }}>
-              <input 
-                type="text"
-                placeholder="Student Name..."
-                value={newName} 
-                onChange={(e) => setNewName(e.target.value)} 
-                style={{ padding: '12px', flex: '1 1 200px', borderRadius: '8px', border: '1px solid #cbd5e1', color: 'black', fontSize: '14px' }}
-              />
-              <button 
-                onClick={addStudent} 
-                style={{ padding: '12px 25px', backgroundColor: '#0ea5e9', color: 'white', border: 'none', borderRadius: '8px', fontWeight: 'bold', cursor: 'pointer', flex: '1 1 auto' }}
-              >
-                Add Student
-              </button>
-            </div>
+          {/* Add Student Input & Button */}
+          <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+            <input 
+              type="text"
+              placeholder="New Student Name..."
+              value={newName} 
+              onChange={(e) => setNewName(e.target.value)} 
+              style={{ padding: '12px', flex: '1 1 180px', borderRadius: '10px', border: '1px solid #cbd5e1', fontSize: '16px', color: 'black' }}
+            />
+            <button 
+              onClick={addStudent} 
+              style={{ padding: '12px', backgroundColor: '#0ea5e9', color: 'white', border: 'none', borderRadius: '10px', fontWeight: 'bold', flex: '1 1 80px' }}
+            >
+              Add
+            </button>
           </div>
         </div>
 
-        {/* ATTENDANCE MARKING */}
-        <div style={{ marginBottom: '50px' }}>
-          <h3 style={{ fontSize: '18px', marginBottom: '20px' }}>Mark Today's Attendance</h3>
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
+        {/* ATTENDANCE MARKING SECTION */}
+        <div style={{ marginBottom: '40px' }}>
+          <h3 style={{ fontSize: '18px', marginBottom: '15px' }}>Mark Attendance</h3>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
             {students.map((student) => {
-              const record = report.find((r) => r.student_id === student.id)
-              const isMarked = !!record
+              const record = report.find((r) => r.student_id === student.id);
+              const isMarked = !!record;
               
               return (
-                <div key={student.id} style={{ padding: '16px', borderRadius: '12px', border: '1px solid #e2e8f0', display: 'flex', justifyContent: 'space-between', alignItems: 'center', backgroundColor: isMarked ? '#f8fafc' : 'white' }}>
-                  <span style={{ fontWeight: '600', color: isMarked ? '#94a3b8' : '#1e293b' }}>{student.name}</span>
+                <div key={student.id} style={{ 
+                  padding: '12px', 
+                  borderRadius: '12px', 
+                  border: '1px solid #e2e8f0', 
+                  display: 'flex', 
+                  flexDirection: 'column', // Stack text over buttons on very small screens
+                  gap: '10px',
+                  backgroundColor: isMarked ? '#f8fafc' : 'white'
+                }}>
+                  <span style={{ fontWeight: '600', fontSize: '15px', color: isMarked ? '#94a3b8' : '#1e293b' }}>
+                    {student.name}
+                  </span>
+                  
                   <div style={{ display: 'flex', gap: '8px' }}>
-                    <button disabled={isMarked} onClick={() => markAttendance(student.id, 'Present')} style={{ padding: '8px 16px', borderRadius: '8px', border: 'none', backgroundColor: isMarked ? '#e2e8f0' : '#dcfce7', color: isMarked ? '#94a3b8' : '#166534', fontWeight: '700', cursor: isMarked ? 'default' : 'pointer' }}>Present</button>
-                    <button disabled={isMarked} onClick={() => markAttendance(student.id, 'Absent')} style={{ padding: '8px 16px', borderRadius: '8px', border: 'none', backgroundColor: isMarked ? '#e2e8f0' : '#fee2e2', color: isMarked ? '#94a3b8' : '#991b1b', fontWeight: '700', cursor: isMarked ? 'default' : 'pointer' }}>Absent</button>
+                    <button 
+                      disabled={isMarked} 
+                      onClick={() => markAttendance(student.id, 'Present')}
+                      style={{ flex: 1, padding: '10px', borderRadius: '8px', border: 'none', backgroundColor: isMarked ? '#e2e8f0' : '#dcfce7', color: isMarked ? '#94a3b8' : '#166534', fontWeight: 'bold' }}
+                    >
+                      {record?.status === 'Present' ? '✓' : 'Present'}
+                    </button>
+                    <button 
+                      disabled={isMarked} 
+                      onClick={() => markAttendance(student.id, 'Absent')}
+                      style={{ flex: 1, padding: '10px', borderRadius: '8px', border: 'none', backgroundColor: isMarked ? '#e2e8f0' : '#fee2e2', color: isMarked ? '#94a3b8' : '#991b1b', fontWeight: 'bold' }}
+                    >
+                      {record?.status === 'Absent' ? '✕' : 'Absent'}
+                    </button>
                   </div>
                 </div>
-              )
+              );
             })}
           </div>
         </div>
 
-        {/* REPORT AREA FOR IMAGE EXPORT */}
-        <div id="report-area" style={{ padding: '40px', backgroundColor: 'white', borderRadius: '16px', border: '2px solid #f1f5f9', textAlign: 'center' }}>
-          <div style={{ display: 'flex', justifyContent: 'center', width: '100%', marginBottom: '20px' }}>
-            <img src="/Rectangular Logo.png" alt="Logo" style={{ maxWidth: '220px', height: 'auto', display: 'block' }} />
+        {/* REPORT AREA (WHATSAPP IMAGE) */}
+        <div id="report-area" style={{ 
+          padding: '20px', 
+          backgroundColor: 'white', 
+          borderRadius: '12px', 
+          border: '1px solid #f1f5f9', 
+          textAlign: 'center' 
+        }}>
+          <div style={{ display: 'flex', justifyContent: 'center', marginBottom: '15px' }}>
+            <img src="/Rectangular Logo.png" alt="Logo" style={{ maxWidth: '180px', height: 'auto' }} />
           </div>
-          <div style={{ marginBottom: '30px' }}>
-            <h1 style={{ margin: 0, color: '#0ea5e9', fontSize: '24px' }}>{className}</h1>
-            <p style={{ margin: '4px 0', color: '#64748b', fontSize: '14px' }}>
-              Attendance Report • {new Date().toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' })}
-            </p>
-          </div>
-          <table style={{ width: '100%', borderCollapse: 'separate', borderSpacing: '0 8px' }}>
-            <thead>
-              <tr style={{ color: '#64748b', fontSize: '13px', textTransform: 'uppercase' }}>
-                <th style={{ padding: '10px', textAlign: 'left' }}>Student Name</th>
-                <th style={{ padding: '10px', textAlign: 'right' }}>Status</th>
-              </tr>
-            </thead>
+          <h2 style={{ margin: 0, color: '#0ea5e9', fontSize: '20px' }}>{className}</h2>
+          <p style={{ margin: '5px 0', color: '#64748b', fontSize: '13px' }}>{new Date().toLocaleDateString('en-GB')}</p>
+          
+          <table style={{ width: '100%', borderCollapse: 'collapse', marginTop: '15px' }}>
             <tbody>
               {report.map((record) => (
-                <tr key={record.id} style={{ backgroundColor: '#f8fafc' }}>
-                  <td style={{ padding: '12px 15px', textAlign: 'left', borderRadius: '8px 0 0 8px' }}>{record.students?.name}</td>
-                  <td style={{ padding: '12px 15px', textAlign: 'right', borderRadius: '0 8px 8px 0', fontWeight: '800', color: record.status === 'Present' ? '#16a34a' : '#dc2626' }}>{record.status.toUpperCase()}</td>
+                <tr key={record.id} style={{ borderBottom: '1px solid #f1f5f9' }}>
+                  <td style={{ padding: '8px', textAlign: 'left', fontSize: '14px' }}>{record.students?.name}</td>
+                  <td style={{ padding: '8px', textAlign: 'right', fontWeight: 'bold', color: record.status === 'Present' ? '#16a34a' : '#dc2626' }}>
+                    {record.status}
+                  </td>
                 </tr>
               ))}
             </tbody>
           </table>
         </div>
 
-        {/* EXPORT BUTTON */}
-        <button onClick={exportReportAsImage} style={{ marginTop: '20px', width: '100%', padding: '16px', backgroundColor: '#25d366', color: 'white', border: 'none', borderRadius: '12px', fontWeight: '700', fontSize: '16px', cursor: 'pointer' }}>
-          📸 Download Report Image for WhatsApp
+        {/* BIG MOBILE BUTTON */}
+        <button 
+          onClick={exportReportAsImage}
+          style={{ 
+            marginTop: '20px', 
+            width: '100%', 
+            padding: '18px', 
+            backgroundColor: '#25d366', 
+            color: 'white', 
+            border: 'none', 
+            borderRadius: '12px', 
+            fontWeight: 'bold', 
+            fontSize: '18px',
+            boxShadow: '0 4px 12px rgba(37, 211, 102, 0.3)' 
+          }}
+        >
+          📸 Download for WhatsApp
         </button>
         
-        <div style={{ textAlign: 'center', marginTop: '20px' }}>
-          <button onClick={clearTodaysAttendance} style={{ background: 'none', border: 'none', color: '#94a3b8', fontSize: '12px', cursor: 'pointer', textDecoration: 'underline' }}>
-            Reset Today's Records
-          </button>
-        </div>
+        <button 
+          onClick={clearTodaysAttendance} 
+          style={{ width: '100%', marginTop: '20px', background: 'none', border: 'none', color: '#94a3b8', fontSize: '13px', textDecoration: 'underline' }}
+        >
+          Reset Today's Records
+        </button>
       </div>
     </div>
   )
