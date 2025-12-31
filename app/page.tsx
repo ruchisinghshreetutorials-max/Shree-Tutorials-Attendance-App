@@ -4,268 +4,216 @@ import { useEffect, useState } from 'react'
 import { supabase } from '../lib/supabase'
 
 export default function AttendancePage() {
-  // 1. STATE SECTION
   const [className, setClassName] = useState('10th Standard')
   const [newName, setNewName] = useState('')
   const [students, setStudents] = useState<any[]>([])
   const [report, setReport] = useState<any[]>([])
   const [loading, setLoading] = useState(true)
+  const [userRole, setUserRole] = useState<'admin' | 'teacher' | null>(null)
+  
+  const [staffId, setStaffId] = useState('')
+  const [selectedRole, setSelectedRole] = useState('teacher')
+  const [selectedStudent, setSelectedStudent] = useState('');
+  const [reportType, setReportType] = useState<'daily' | 'weekly' | 'monthly'>('monthly');
+  const [studentSummary, setStudentSummary] = useState<any[]>([]);
 
-  // 2. FETCH DATA FUNCTION
-  async function fetchData() {
+  async function checkRoleAndFetchData() {
     setLoading(true)
     try {
-      const { data: studentData } = await supabase.from('students').select('*')
-      setStudents(studentData || [])
-
-      const today = new Date().toISOString().split('T')[0]
-
-      const { data: attendanceData, error } = await supabase
-        .from('attendance')
-        .select(`
-          id,
-          status,
-          student_id,
-          date,
-          students!student_id ( name )
-        `)
-        .eq('date', today)
-
-      if (error) console.error("Report Error:", error)
-      setReport(attendanceData || [])
-    } catch (err) {
-      console.error(err)
-    } finally {
-      setLoading(false)
-    }
-  }
-
-  useEffect(() => {
-    fetchData()
-  }, [])
-
-  // 3. LOGIC FUNCTIONS
-  async function addStudent() {
-    if (!newName.trim()) {
-      alert("Please enter a name")
-      return
-    }
-
-    try {
-      const randomRoll = "R-" + Math.floor(100 + Math.random() * 900)
-      const { error } = await supabase
-        .from('students')
-        .insert([{ name: newName, roll_number: randomRoll }])
-
-      if (error) {
-        alert("Database Error: " + error.message)
-      } else {
-        setNewName('')
-        fetchData()
-        alert("Student added successfully!")
+      const { data: { user } } = await supabase.auth.getUser()
+      if (user) {
+        const { data: profile } = await supabase.from('profiles').select('role').eq('id', user.id).single()
+        setUserRole(profile?.role || 'teacher')
       }
-    } catch (err) {
-      console.error(err)
+      const { data: studentData } = await supabase.from('students').select('*').order('name', { ascending: true })
+      setStudents(studentData || [])
+      const today = new Date().toISOString().split('T')[0]
+      const { data: attendanceData } = await supabase.from('attendance').select(`id, status, student_id, date, students!student_id ( name )`).eq('date', today)
+      setReport(attendanceData || [])
+    } catch (err) { console.error(err) } finally { setLoading(false) }
+  }
+
+  useEffect(() => { checkRoleAndFetchData() }, [])
+
+  // RESTORED: RESET LOGIC
+  async function clearTodaysAttendance() {
+    if (userRole !== 'admin') return;
+    if (!confirm("Are you sure you want to clear ALL of today's attendance records?")) return;
+    
+    const today = new Date().toISOString().split('T')[0];
+    const { error } = await supabase.from('attendance').delete().eq('date', today);
+    
+    if (error) alert("Error clearing records: " + error.message);
+    else {
+      alert("Today's records have been cleared.");
+      checkRoleAndFetchData();
     }
   }
 
-  const exportReportAsImage = async () => {
-    const element = document.getElementById('report-area')
-    if (!element) return
+  async function updateStaffRole() {
+    if (userRole !== 'admin') return alert("Only admins can manage staff")
+    const { error } = await supabase.from('profiles').upsert({ id: staffId, role: selectedRole })
+    if (error) alert(error.message); else { alert("Role Updated!"); setStaffId(''); }
+  }
 
-    const canvas = await html2canvas(element, {
-      backgroundColor: '#ffffff',
-      scale: 2,
-    })
-    
-    const image = canvas.toDataURL("image/png")
-    const link = document.createElement('a')
-    link.href = image
-    link.download = `Attendance_Report_${new Date().toLocaleDateString()}.png`
-    link.click()
+  async function generateStudentReport() {
+    if (!selectedStudent) return alert("Select a student");
+    let startDate = new Date();
+    if (reportType === 'weekly') startDate.setDate(startDate.getDate() - 7);
+    else if (reportType === 'monthly') startDate.setMonth(startDate.getMonth() - 1);
+    else startDate.setHours(0,0,0,0);
+
+    const { data } = await supabase.from('attendance').select('date, status').eq('student_id', selectedStudent).gte('date', startDate.toISOString().split('T')[0]);
+    setStudentSummary(data || []);
+  }
+
+  async function deleteStudent(id: any, name: string) {
+    if (userRole !== 'admin' || !confirm(`Delete ${name}?`)) return
+    await supabase.from('students').delete().eq('id', id)
+    checkRoleAndFetchData()
+  }
+
+  async function addStudent() {
+    if (!newName.trim()) return
+    await supabase.from('students').insert([{ name: newName, roll_number: "R-" + Math.floor(100 + Math.random() * 900) }])
+    setNewName(''); checkRoleAndFetchData()
   }
 
   async function markAttendance(studentId: any, status: string) {
     const today = new Date().toISOString().split('T')[0]
-    const { error } = await supabase
-      .from('attendance')
-      .insert([{ student_id: studentId, status: status, date: today }])
-    
-    if (error) alert("Error marking attendance")
-    else fetchData()
+    await supabase.from('attendance').insert([{ student_id: studentId, status: status, date: today }])
+    checkRoleAndFetchData()
   }
 
-  async function clearTodaysAttendance() {
-    if (!confirm("Are you sure you want to clear today's records?")) return
-    const today = new Date().toISOString().split('T')[0]
-    const { error } = await supabase.from('attendance').delete().eq('date', today)
-
-    if (error) alert("Error clearing records")
-    else fetchData()
+  const exportElementAsImage = async (elementId: string, fileName: string) => {
+    const element = document.getElementById(elementId)
+    if (!element) return
+    const canvas = await html2canvas(element, { backgroundColor: '#ffffff', scale: 2 })
+    const link = document.createElement('a')
+    link.href = canvas.toDataURL("image/png"); link.download = fileName; link.click()
   }
 
-  if (loading) return <p style={{ padding: '40px', textAlign: 'center' }}>Updating records...</p>
+  if (loading) return <p style={{ textAlign: 'center', padding: '50px' }}>Loading Shree Tutorials...</p>
 
-  // 4. THE UI (RETURN BLOCK)
-  // 4. THE UI (RETURN BLOCK) - FULLY MOBILE OPTIMIZED
   return (
-    <div style={{ 
-      padding: '20px 10px', // Reduced padding for mobile edges
-      fontFamily: '"Inter", sans-serif', 
-      color: '#1e293b', 
-      backgroundColor: '#f1f5f9', 
-      minHeight: '100vh' 
-    }}>
-      <div style={{ 
-        maxWidth: '700px', 
-        margin: '0 auto', 
-        backgroundColor: 'white', 
-        padding: '20px', // Smaller padding inside the card for mobile
-        borderRadius: '16px', 
-        boxShadow: '0 10px 25px rgba(0,0,0,0.05)' 
-      }}>
+    <div style={{ padding: '20px 10px', backgroundColor: '#f1f5f9', minHeight: '100vh', fontFamily: 'sans-serif' }}>
+      <div style={{ maxWidth: '700px', margin: '0 auto', backgroundColor: 'white', padding: '20px', borderRadius: '16px', boxShadow: '0 4px 6px rgba(0,0,0,0.1)' }}>
         
-        {/* BRANDING HEADER */}
-        <div style={{ display: 'flex', justifyContent: 'center', marginBottom: '20px' }}>
-          <img 
-            src="/Rectangular Logo.png" 
-            alt="Shree Tutorials" 
-            style={{ width: '100%', maxWidth: '250px', height: 'auto' }} 
-          />
+        <div style={{ textAlign: 'right', marginBottom: '10px' }}>
+          <button onClick={async () => { await supabase.auth.signOut(); window.location.href = '/login'; }} style={{ fontSize: '12px', background: 'none', border: 'none', textDecoration: 'underline', color: '#64748b', cursor: 'pointer' }}>Logout / Switch Account</button>
         </div>
 
-        {/* CONTROL PANEL */}
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '12px', marginBottom: '30px' }}>
-          {/* Class Dropdown */}
-          <div style={{ padding: '10px', backgroundColor: '#f8fafc', borderRadius: '12px', border: '1px solid #e2e8f0', display: 'flex', alignItems: 'center', gap: '8px' }}>
-            <label style={{ fontWeight: 'bold', fontSize: '14px' }}>Class:</label>
-            <select 
-              value={className} 
-              onChange={(e) => setClassName(e.target.value)}
-              style={{ flex: 1, padding: '10px', borderRadius: '8px', border: '1px solid #cbd5e1', backgroundColor: 'white', fontSize: '16px' }} // 16px prevents iOS zoom on focus
-            >
-              <option value="9th Standard">9th Standard</option>
-              <option value="10th Standard">10th Standard</option>
-              <option value="11th Standard">11th Standard</option>
-              <option value="12th Standard">12th Standard</option>
-            </select>
-          </div>
-
-          {/* Add Student Input & Button */}
-          <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
-            <input 
-              type="text"
-              placeholder="New Student Name..."
-              value={newName} 
-              onChange={(e) => setNewName(e.target.value)} 
-              style={{ padding: '12px', flex: '1 1 180px', borderRadius: '10px', border: '1px solid #cbd5e1', fontSize: '16px', color: 'black' }}
-            />
-            <button 
-              onClick={addStudent} 
-              style={{ padding: '12px', backgroundColor: '#0ea5e9', color: 'white', border: 'none', borderRadius: '10px', fontWeight: 'bold', flex: '1 1 80px' }}
-            >
-              Add
-            </button>
-          </div>
+        {/* LOGO (CENTRE ALIGNED) */}
+        <div style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', width: '100%', marginBottom: '20px' }}>
+          <img src="/Rectangular Logo.png" alt="Logo" style={{ maxWidth: '220px', height: 'auto', display: 'block' }} />
         </div>
 
-        {/* ATTENDANCE MARKING SECTION */}
-        <div style={{ marginBottom: '40px' }}>
+        {/* ADMIN SECTIONS */}
+        {userRole === 'admin' && (
+          <div style={{ marginBottom: '20px', display: 'flex', flexDirection: 'column', gap: '15px' }}>
+            <div style={{ padding: '15px', backgroundColor: '#f1f5f9', borderRadius: '12px' }}>
+              <h4 style={{ margin: '0 0 10px 0', color: '#475569' }}>Admin: Add Student</h4>
+              <div style={{ display: 'flex', gap: '5px' }}>
+                <input value={newName} onChange={(e) => setNewName(e.target.value)} placeholder="Student Name" style={{ flex: 1, padding: '10px', borderRadius: '8px', border: '1px solid #cbd5e1' }} />
+                <button onClick={addStudent} style={{ padding: '10px 15px', backgroundColor: '#0ea5e9', color: 'white', border: 'none', borderRadius: '8px', fontWeight: 'bold' }}>Add</button>
+              </div>
+            </div>
+
+            <div style={{ padding: '15px', backgroundColor: '#fef3c7', borderRadius: '12px', border: '1px solid #f59e0b' }}>
+              <h4 style={{ margin: '0 0 10px 0', color: '#b45309' }}>Admin: Manage Staff Permissions</h4>
+              <div style={{ display: 'flex', gap: '5px', flexWrap: 'wrap' }}>
+                <input value={staffId} onChange={(e) => setStaffId(e.target.value)} placeholder="User UID" style={{ flex: 1, padding: '10px', borderRadius: '8px', border: '1px solid #cbd5e1' }} />
+                <select value={selectedRole} onChange={(e) => setSelectedRole(e.target.value)} style={{ padding: '10px', borderRadius: '8px', border: '1px solid #cbd5e1' }}>
+                  <option value="teacher">Teacher</option>
+                  <option value="admin">Admin</option>
+                </select>
+                <button onClick={updateStaffRole} style={{ padding: '10px 15px', backgroundColor: '#f59e0b', color: 'white', border: 'none', borderRadius: '8px', fontWeight: 'bold' }}>Update</button>
+              </div>
+            </div>
+          </div>
+        )}
+
+        <select value={className} onChange={(e) => setClassName(e.target.value)} style={{ width: '100%', padding: '12px', borderRadius: '10px', marginBottom: '20px', border: '1px solid #cbd5e1' }}>
+          <option value="9th Standard">9th Standard</option>
+          <option value="10th Standard">10th Standard</option>
+          <option value="11th Standard">11th Standard</option>
+          <option value="12th Standard">12th Standard</option>
+        </select>
+
+        <div style={{ marginBottom: '30px' }}>
           <h3 style={{ fontSize: '18px', marginBottom: '15px' }}>Mark Attendance</h3>
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
-            {students.map((student) => {
-              const record = report.find((r) => r.student_id === student.id);
-              const isMarked = !!record;
-              
-              return (
-                <div key={student.id} style={{ 
-                  padding: '12px', 
-                  borderRadius: '12px', 
-                  border: '1px solid #e2e8f0', 
-                  display: 'flex', 
-                  flexDirection: 'column', // Stack text over buttons on very small screens
-                  gap: '10px',
-                  backgroundColor: isMarked ? '#f8fafc' : 'white'
-                }}>
-                  <span style={{ fontWeight: '600', fontSize: '15px', color: isMarked ? '#94a3b8' : '#1e293b' }}>
-                    {student.name}
-                  </span>
-                  
-                  <div style={{ display: 'flex', gap: '8px' }}>
-                    <button 
-                      disabled={isMarked} 
-                      onClick={() => markAttendance(student.id, 'Present')}
-                      style={{ flex: 1, padding: '10px', borderRadius: '8px', border: 'none', backgroundColor: isMarked ? '#e2e8f0' : '#dcfce7', color: isMarked ? '#94a3b8' : '#166534', fontWeight: 'bold' }}
-                    >
-                      {record?.status === 'Present' ? '✓' : 'Present'}
-                    </button>
-                    <button 
-                      disabled={isMarked} 
-                      onClick={() => markAttendance(student.id, 'Absent')}
-                      style={{ flex: 1, padding: '10px', borderRadius: '8px', border: 'none', backgroundColor: isMarked ? '#e2e8f0' : '#fee2e2', color: isMarked ? '#94a3b8' : '#991b1b', fontWeight: 'bold' }}
-                    >
-                      {record?.status === 'Absent' ? '✕' : 'Absent'}
-                    </button>
-                  </div>
+          {students.map(s => {
+            const marked = report.find(r => r.student_id === s.id);
+            return (
+              <div key={s.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '12px', borderBottom: '1px solid #f1f5f9' }}>
+                <span style={{ fontWeight: '500' }}>{s.name}</span>
+                <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
+                  <button disabled={!!marked} onClick={() => markAttendance(s.id, 'Present')} style={{ backgroundColor: marked?.status === 'Present' ? '#dcfce7' : '#f1f5f9', color: marked?.status === 'Present' ? '#166534' : '#64748b', border: 'none', padding: '8px 12px', borderRadius: '6px', fontWeight: 'bold' }}>P</button>
+                  <button disabled={!!marked} onClick={() => markAttendance(s.id, 'Absent')} style={{ backgroundColor: marked?.status === 'Absent' ? '#fee2e2' : '#f1f5f9', color: marked?.status === 'Absent' ? '#991b1b' : '#64748b', border: 'none', padding: '8px 12px', borderRadius: '6px', fontWeight: 'bold' }}>A</button>
+                  {userRole === 'admin' && <button onClick={() => deleteStudent(s.id, s.name)} style={{ border: 'none', background: 'none', cursor: 'pointer', fontSize: '18px' }}>🗑️</button>}
                 </div>
-              );
-            })}
-          </div>
+              </div>
+            );
+          })}
         </div>
 
-        {/* REPORT AREA (WHATSAPP IMAGE) */}
-        <div id="report-area" style={{ 
-          padding: '20px', 
-          backgroundColor: 'white', 
-          borderRadius: '12px', 
-          border: '1px solid #f1f5f9', 
-          textAlign: 'center' 
-        }}>
-          <div style={{ display: 'flex', justifyContent: 'center', marginBottom: '15px' }}>
-            <img src="/Rectangular Logo.png" alt="Logo" style={{ maxWidth: '180px', height: 'auto' }} />
+        {/* DAILY REPORT CARD */}
+        <div id="daily-report" style={{ padding: '20px', border: '1px solid #f1f5f9', textAlign: 'center', backgroundColor: 'white' }}>
+          <div style={{ display: 'flex', justifyContent: 'center', marginBottom: '10px' }}>
+            <img src="/Rectangular Logo.png" style={{ maxWidth: '160px' }} />
           </div>
-          <h2 style={{ margin: 0, color: '#0ea5e9', fontSize: '20px' }}>{className}</h2>
-          <p style={{ margin: '5px 0', color: '#64748b', fontSize: '13px' }}>{new Date().toLocaleDateString('en-GB')}</p>
-          
-          <table style={{ width: '100%', borderCollapse: 'collapse', marginTop: '15px' }}>
+          <h3 style={{ color: '#0ea5e9', margin: '10px 0' }}>{className} Attendance</h3>
+          <p style={{ color: '#64748b', fontSize: '14px' }}>{new Date().toLocaleDateString('en-GB')}</p>
+          <table style={{ width: '100%', borderCollapse: 'collapse', marginTop: '10px' }}>
             <tbody>
-              {report.map((record) => (
-                <tr key={record.id} style={{ borderBottom: '1px solid #f1f5f9' }}>
-                  <td style={{ padding: '8px', textAlign: 'left', fontSize: '14px' }}>{record.students?.name}</td>
-                  <td style={{ padding: '8px', textAlign: 'right', fontWeight: 'bold', color: record.status === 'Present' ? '#16a34a' : '#dc2626' }}>
-                    {record.status}
-                  </td>
+              {report.map(r => (
+                <tr key={r.id} style={{ borderBottom: '1px solid #f8fafc' }}>
+                  <td style={{ textAlign: 'left', padding: '8px', fontSize: '14px' }}>{r.students?.name}</td>
+                  <td style={{ textAlign: 'right', fontWeight: 'bold', color: r.status === 'Present' ? '#16a34a' : '#dc2626' }}>{r.status}</td>
                 </tr>
               ))}
             </tbody>
           </table>
         </div>
+        <button onClick={() => exportElementAsImage('daily-report', 'Daily_Attendance.png')} style={{ width: '100%', padding: '16px', backgroundColor: '#25d366', color: 'white', border: 'none', borderRadius: '12px', marginTop: '15px', fontWeight: 'bold', fontSize: '16px', cursor: 'pointer' }}>📸 Download Daily Report</button>
 
-        {/* BIG MOBILE BUTTON */}
-        <button 
-          onClick={exportReportAsImage}
-          style={{ 
-            marginTop: '20px', 
-            width: '100%', 
-            padding: '18px', 
-            backgroundColor: '#25d366', 
-            color: 'white', 
-            border: 'none', 
-            borderRadius: '12px', 
-            fontWeight: 'bold', 
-            fontSize: '18px',
-            boxShadow: '0 4px 12px rgba(37, 211, 102, 0.3)' 
-          }}
-        >
-          📸 Download for WhatsApp
-        </button>
-        
-        <button 
-          onClick={clearTodaysAttendance} 
-          style={{ width: '100%', marginTop: '20px', background: 'none', border: 'none', color: '#94a3b8', fontSize: '13px', textDecoration: 'underline' }}
-        >
-          Reset Today's Records
-        </button>
+        {/* RESTORED: RESET BUTTON AT BOTTOM */}
+        {userRole === 'admin' && (
+          <button onClick={clearTodaysAttendance} style={{ width: '100%', marginTop: '20px', background: 'none', border: 'none', color: '#94a3b8', fontSize: '13px', textDecoration: 'underline', cursor: 'pointer' }}>
+            Reset Today's Attendance Records
+          </button>
+        )}
+
+        {/* STUDENT HISTORY SECTION */}
+        <div style={{ marginTop: '50px', padding: '25px', backgroundColor: '#f8fafc', borderRadius: '20px', border: '1px solid #e2e8f0' }}>
+          <h3 style={{ marginBottom: '15px' }}>Student Performance History</h3>
+          <select value={selectedStudent} onChange={(e) => setSelectedStudent(e.target.value)} style={{ width: '100%', padding: '12px', marginBottom: '10px', borderRadius: '10px', border: '1px solid #cbd5e1' }}>
+            <option value="">Select Student</option>
+            {students.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
+          </select>
+          <div style={{ display: 'flex', gap: '8px', marginBottom: '15px' }}>
+            {['daily', 'weekly', 'monthly'].map(t => (
+              <button key={t} onClick={() => setReportType(t as any)} style={{ flex: 1, padding: '12px', backgroundColor: reportType === t ? '#1e293b' : 'white', color: reportType === t ? 'white' : '#64748b', borderRadius: '10px', border: '1px solid #cbd5e1', fontWeight: 'bold', textTransform: 'capitalize' }}>{t}</button>
+            ))}
+          </div>
+          <button onClick={generateStudentReport} style={{ width: '100%', padding: '14px', backgroundColor: '#0ea5e9', color: 'white', borderRadius: '10px', border: 'none', fontWeight: 'bold', cursor: 'pointer' }}>Generate Summary</button>
+
+          <div id="student-report-card" style={{ padding: '25px', textAlign: 'center', marginTop: '20px', border: '1px solid #f1f5f9', backgroundColor: 'white', borderRadius: '15px' }}>
+            <div style={{ display: 'flex', justifyContent: 'center', marginBottom: '15px' }}><img src="/Rectangular Logo.png" style={{ maxWidth: '140px' }} /></div>
+            <h4 style={{ margin: '0 0 5px 0', fontSize: '20px' }}>{students.find(s => s.id === selectedStudent)?.name || "Student Summary"}</h4>
+            <p style={{ fontSize: '12px', color: '#64748b', marginBottom: '15px' }}>{reportType.toUpperCase()} ATTENDANCE REPORT</p>
+            <div style={{ display: 'flex', justifyContent: 'space-around', padding: '15px', backgroundColor: '#f8fafc', borderRadius: '12px' }}>
+              <div><b style={{ color: '#16a34a', fontSize: '22px' }}>{studentSummary.filter(r => r.status === 'Present').length}</b><br/><small style={{ color: '#64748b' }}>PRESENT</small></div>
+              <div><b style={{ color: '#dc2626', fontSize: '22px' }}>{studentSummary.filter(r => r.status === 'Absent').length}</b><br/><small style={{ color: '#64748b' }}>ABSENT</small></div>
+              <div>
+                <b style={{ fontSize: '22px', color: '#1e293b' }}>{studentSummary.length > 0 ? Math.round((studentSummary.filter(r => r.status === 'Present').length / studentSummary.length) * 100) : 0}%</b>
+                <br/><small style={{ color: '#64748b' }}>PERCENT</small>
+              </div>
+            </div>
+          </div>
+          <button onClick={() => exportElementAsImage('student-report-card', 'Student_Summary.png')} style={{ width: '100%', padding: '16px', backgroundColor: '#25d366', color: 'white', border: 'none', borderRadius: '12px', marginTop: '15px', fontWeight: 'bold', fontSize: '16px', cursor: 'pointer' }}>📸 Download Summary for WhatsApp</button>
+        </div>
+
       </div>
     </div>
   )
